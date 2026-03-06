@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analyse Compteurs de Points CSE/OD</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg-primary:#0a0e14;--bg-secondary:#151b24;--bg-card:#1a222d;--bg-hover:#242d3a;--accent-blue:#3b82f6;--accent-cyan:#06b6d4;--accent-emerald:#10b981;--accent-amber:#f59e0b;--accent-rose:#f43f5e;--accent-violet:#8b5cf6;--accent-orange:#fb923c;--text-primary:#f1f5f9;--text-secondary:#94a3b8;--text-muted:#64748b;--border-color:#2d3a4a}
+.light-mode{--bg-primary:#f1f5f9;--bg-secondary:#e2e8f0;--bg-card:#ffffff;--bg-hover:#f8fafc;--text-primary:#1e293b;--text-secondary:#475569;--text-muted:#64748b;--border-color:#cbd5e1}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg-primary);color:var(--text-primary);line-height:1.6;min-height:100vh}
+.container{max-width:1500px;margin:0 auto;padding:1.5rem}
+header{text-align:center;padding:2rem;margin-bottom:2rem;background:linear-gradient(135deg,var(--bg-secondary),var(--bg-card));border-radius:16px;border:1px solid var(--border-color)}
+header h1{font-size:2rem;font-weight:700;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:.5rem}
+header p{color:var(--text-secondary)}
+.date-badge{display:inline-block;background:var(--accent-blue);color:#fff;padding:.25rem .75rem;border-radius:20px;font-size:.8rem;margin-top:.75rem}
+.theme-toggle{position:fixed;top:1rem;right:1rem;z-index:1000;background:var(--bg-card);padding:.5rem 1rem;border-radius:30px;border:1px solid var(--border-color);cursor:pointer;display:flex;align-items:center;gap:.5rem;font-size:.85rem;color:var(--text-secondary)}
+.theme-toggle:hover{background:var(--bg-hover)}
+
+/* Upload Zone */
+.upload-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;padding:3rem}
+.upload-box{background:var(--bg-card);border:2px dashed var(--border-color);border-radius:20px;padding:4rem;text-align:center;max-width:600px;width:100%;cursor:pointer;transition:all .3s ease}
+.upload-box:hover,.upload-box.dragover{border-color:var(--accent-blue);background:var(--bg-hover)}
+.upload-icon{font-size:4rem;margin-bottom:1.5rem}
+.upload-title{font-size:1.5rem;font-weight:600;margin-bottom:.5rem}
+.upload-subtitle{color:var(--text-secondary);margin-bottom:1.5rem}
+.upload-btn{background:var(--accent-blue);color:#fff;border:none;padding:.75rem 2rem;border-radius:10px;font-size:1rem;font-weight:500;cursor:pointer;transition:all .2s}
+.upload-btn:hover{background:#2563eb;transform:translateY(-2px)}
+.upload-input{display:none}
+.upload-format{margin-top:2rem;padding:1.5rem;background:var(--bg-secondary);border-radius:12px;text-align:left}
+.upload-format h4{color:var(--accent-cyan);margin-bottom:.75rem;font-size:.9rem}
+.upload-format ul{list-style:none;font-size:.8rem;color:var(--text-secondary)}
+.upload-format li{padding:.25rem 0;padding-left:1.5rem;position:relative}
+.upload-format li::before{content:'✓';position:absolute;left:0;color:var(--accent-emerald)}
+.loading{display:none;flex-direction:column;align-items:center;gap:1rem}
+.loading.show{display:flex}
+.spinner{width:50px;height:50px;border:4px solid var(--border-color);border-top-color:var(--accent-blue);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Main App (hidden by default) */
+.app{display:none}
+.app.show{display:block}
+
+.kpi-row{display:grid;grid-template-columns:repeat(6,1fr);gap:1rem;margin-bottom:2rem}
+@media(max-width:1200px){.kpi-row{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:768px){.kpi-row{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--bg-card);border-radius:12px;padding:1.25rem;border:1px solid var(--border-color);border-top:3px solid var(--accent-blue)}
+.kpi.rose{border-top-color:var(--accent-rose)}
+.kpi.amber{border-top-color:var(--accent-amber)}
+.kpi.emerald{border-top-color:var(--accent-emerald)}
+.kpi.violet{border-top-color:var(--accent-violet)}
+.kpi.cyan{border-top-color:var(--accent-cyan)}
+.kpi-label{font-size:.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em}
+.kpi-value{font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;margin:.25rem 0}
+.kpi-sub{font-size:.75rem;color:var(--text-secondary)}
+.tabs{display:flex;gap:.5rem;margin-bottom:1.5rem;background:var(--bg-secondary);padding:.4rem;border-radius:10px;flex-wrap:wrap;border:1px solid var(--border-color)}
+.tab{padding:.6rem 1.2rem;background:transparent;border:none;color:var(--text-secondary);font-family:inherit;font-size:.85rem;font-weight:500;cursor:pointer;border-radius:6px;transition:all .2s}
+.tab:hover{background:var(--bg-hover);color:var(--text-primary)}
+.tab.active{background:var(--accent-blue);color:#fff}
+.section{display:none}
+.section.active{display:block;animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.section-title{font-size:1.3rem;font-weight:600;margin-bottom:1.5rem;padding-left:1rem;border-left:4px solid var(--accent-blue)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem}
+@media(max-width:1000px){.grid-2{grid-template-columns:1fr}}
+.card{background:var(--bg-card);border-radius:12px;border:1px solid var(--border-color);overflow:hidden}
+.card-header{padding:1rem 1.25rem;background:var(--bg-secondary);border-bottom:1px solid var(--border-color)}
+.card-title{font-weight:600;font-size:.95rem}
+.card-subtitle{font-size:.8rem;color:var(--text-muted);margin-top:.2rem}
+.card-body{padding:1.25rem}
+.chart-with-data{display:flex;gap:1.5rem;align-items:flex-start}
+.chart-box{flex:0 0 240px;height:240px}
+.data-box{flex:1;max-height:280px;overflow-y:auto}
+@media(max-width:800px){.chart-with-data{flex-direction:column}.chart-box{width:100%;height:200px}}
+.data-row{display:flex;justify-content:space-between;align-items:center;padding:.65rem .9rem;background:var(--bg-primary);border-radius:8px;margin-bottom:.4rem;border:1px solid var(--border-color);transition:transform .15s}
+.data-row:hover{transform:translateX(4px)}
+.data-row-left{display:flex;align-items:center;gap:.6rem}
+.color-dot{width:10px;height:10px;border-radius:3px}
+.data-row-label{font-size:.85rem;font-weight:500}
+.data-row-right{text-align:right}
+.data-row-value{font-family:'JetBrains Mono',monospace;font-weight:600;font-size:.9rem}
+.data-row-pct{font-size:.75rem;color:var(--text-muted)}
+.data-row-extra{font-size:.7rem;color:var(--text-secondary)}
+.fin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem;margin-bottom:1.5rem}
+@media(max-width:900px){.fin-grid{grid-template-columns:1fr}}
+.fin-card{background:var(--bg-card);border-radius:12px;padding:1.5rem;border:1px solid var(--border-color)}
+.fin-title{font-size:.8rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:.75rem;display:flex;align-items:center;gap:.4rem}
+.fin-value{font-size:1.75rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.fin-value.cse{color:var(--accent-rose)}
+.fin-value.od{color:var(--accent-amber)}
+.fin-value.total{color:var(--accent-blue)}
+.fin-bar{margin-top:1rem}
+.fin-bar-label{display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:.4rem}
+.fin-bar-track{height:6px;background:var(--bg-secondary);border-radius:3px;overflow:hidden}
+.fin-bar-fill{height:100%;border-radius:3px}
+.fin-bar-fill.cse{background:var(--accent-rose)}
+.fin-bar-fill.od{background:var(--accent-amber)}
+.fin-details{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border-color)}
+.fin-row{display:flex;justify-content:space-between;padding:.3rem 0;font-size:.85rem}
+.fin-row-label{color:var(--text-secondary)}
+.fin-row-val{font-family:'JetBrains Mono',monospace;font-weight:500}
+.table-box{background:var(--bg-card);border-radius:12px;border:1px solid var(--border-color);overflow:hidden;margin-bottom:1.5rem}
+.table-head{padding:.9rem 1.25rem;background:var(--bg-secondary);border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.75rem}
+.table-title{font-weight:600;font-size:.95rem}
+.search-input{background:var(--bg-primary);border:1px solid var(--border-color);border-radius:6px;padding:.5rem .9rem;color:var(--text-primary);font-family:inherit;font-size:.85rem;width:200px}
+.search-input::placeholder{color:var(--text-muted)}
+.table-scroll{overflow-x:auto;max-height:500px;overflow-y:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:.75rem 1rem;text-align:left;border-bottom:1px solid var(--border-color);font-size:.85rem}
+th{background:var(--bg-secondary);color:var(--text-secondary);font-weight:600;font-size:.75rem;text-transform:uppercase;position:sticky;top:0;cursor:pointer;user-select:none;white-space:nowrap;transition:background .2s}
+th:hover{background:var(--bg-hover);color:var(--accent-blue)}
+th.sort-asc::after{content:' ▲';color:var(--accent-blue);font-size:.65rem}
+th.sort-desc::after{content:' ▼';color:var(--accent-blue);font-size:.65rem}
+tr:hover td{background:var(--bg-hover)}
+.num{font-family:'JetBrains Mono',monospace;text-align:right}
+.badge{display:inline-block;padding:.15rem .5rem;border-radius:12px;font-size:.7rem;font-weight:500}
+.badge-blue{background:rgba(59,130,246,.15);color:var(--accent-blue)}
+.badge-rose{background:rgba(244,63,94,.15);color:var(--accent-rose)}
+.badge-amber{background:rgba(245,158,11,.15);color:var(--accent-amber)}
+.badge-emerald{background:rgba(16,185,129,.15);color:var(--accent-emerald)}
+.badge-violet{background:rgba(139,92,246,.15);color:var(--accent-violet)}
+.badge-orange{background:rgba(251,146,60,.2);color:var(--accent-orange)}
+.positive{color:var(--accent-emerald)}
+.negative{color:var(--accent-rose)}
+.exp-row{cursor:pointer}
+.exp-row td:first-child{padding-left:2rem;position:relative}
+.exp-icon{position:absolute;left:.6rem;top:50%;transform:translateY(-50%);width:16px;height:16px;background:var(--accent-blue);color:#fff;border-radius:3px;font-size:10px;display:flex;align-items:center;justify-content:center}
+.exp-row.open .exp-icon{background:var(--accent-cyan);transform:translateY(-50%) rotate(90deg)}
+.detail-row{display:none}
+.detail-row.show{display:table-row}
+.detail-row td{background:var(--bg-secondary);padding:0}
+.detail-content{padding:1rem;margin-left:1.5rem;border-left:3px solid var(--accent-blue)}
+.dossier-box{background:var(--bg-card);border-radius:8px;margin-bottom:.75rem;border:1px solid var(--border-color);overflow:hidden}
+.dossier-head{padding:.6rem .9rem;background:var(--bg-secondary);border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem;font-size:.8rem;align-items:center}
+.dossier-title{font-weight:600;display:flex;align-items:center;gap:.75rem}
+.dossier-ctrl{background:rgba(251,146,60,.2);color:var(--accent-orange);padding:.2rem .6rem;border-radius:6px;font-family:'JetBrains Mono',monospace;font-weight:600;font-size:.75rem}
+.dossier-meta{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.member{display:flex;justify-content:space-between;padding:.4rem .9rem;border-bottom:1px solid var(--border-color);font-size:.8rem}
+.member:last-child{border:none}
+.member-name{flex:1}
+.member-name.main{font-weight:600;color:var(--accent-cyan)}
+.member-vals{display:flex;gap:1rem;font-family:'JetBrains Mono',monospace;font-size:.75rem}
+.member-val{min-width:65px;text-align:right}
+.member-val.od{color:var(--accent-amber)}
+.member-val.cse{color:var(--accent-rose)}
+.member-val.pts{color:var(--accent-violet)}
+.legend-bar{display:flex;justify-content:flex-end;gap:1.2rem;padding:.5rem .9rem;background:var(--bg-primary);font-size:.7rem;color:var(--text-muted);text-transform:uppercase;border-bottom:1px solid var(--border-color)}
+.legend-item{min-width:65px;text-align:right}
+.sort-info{font-size:.75rem;color:var(--text-muted);margin-bottom:.75rem;display:flex;align-items:center;gap:.5rem}
+.sort-info::before{content:'💡'}
+.reset-btn{background:var(--accent-rose);color:#fff;border:none;padding:.5rem 1rem;border-radius:8px;font-size:.85rem;cursor:pointer;margin-left:auto}
+.reset-btn:hover{background:#e11d48}
+footer{text-align:center;padding:1.5rem;color:var(--text-muted);font-size:.8rem;margin-top:2rem;border-top:1px solid var(--border-color)}
+</style>
+</head>
+<body>
+<div class="theme-toggle" onclick="document.body.classList.toggle('light-mode')">🌓 Mode</div>
+
+<div class="container">
+    <!-- Upload Zone -->
+    <div id="upload-zone" class="upload-zone">
+        <div class="upload-box" id="drop-zone">
+            <div class="upload-icon">📊</div>
+            <div class="upload-title">Analyse des Compteurs de Points</div>
+            <div class="upload-subtitle">Glissez-déposez votre fichier Excel ou cliquez pour sélectionner</div>
+            <button class="upload-btn" onclick="document.getElementById('file-input').click()">Choisir un fichier</button>
+            <input type="file" id="file-input" class="upload-input" accept=".xlsx,.xls">
+            
+            <div class="upload-format">
+                <h4>📋 Format attendu (colonnes Excel) :</h4>
+                <ul>
+                    <li>A: Numéro du dossier</li>
+                    <li>B: Modèle</li>
+                    <li>C: Catégorie</li>
+                    <li>D: Code court de la prestation</li>
+                    <li>E: Matricule</li>
+                    <li>F: Nom bénéficiaire</li>
+                    <li>G: Prénom bénéficiaire</li>
+                    <li>H: Catégorie d'imposition OD 2026</li>
+                    <li>I: Identité du participant</li>
+                    <li>J: Date de début</li>
+                    <li>K: Date de fin</li>
+                    <li>L: Part OD</li>
+                    <li>M: Part CSE</li>
+                    <li>N: Montant total</li>
+                    <li>O: Contrôle Évaluation points</li>
+                    <li>P: Points imputés au dossier</li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <div>Chargement des données...</div>
+        </div>
+    </div>
+
+    <!-- Main Application -->
+    <div class="app" id="app">
+        <header>
+            <h1>📊 Analyse des Compteurs de Points</h1>
+            <p>Extraction des prestations CSE/OD</p>
+            <span class="date-badge" id="date-badge">-</span>
+            <button class="reset-btn" onclick="resetApp()">↻ Nouveau fichier</button>
+        </header>
+
+        <div class="kpi-row">
+            <div class="kpi"><div class="kpi-label">Dossiers</div><div class="kpi-value" id="k-dos">-</div><div class="kpi-sub">familles</div></div>
+            <div class="kpi emerald"><div class="kpi-label">Participants</div><div class="kpi-value" id="k-part">-</div><div class="kpi-sub">personnes</div></div>
+            <div class="kpi amber"><div class="kpi-label">Part OD</div><div class="kpi-value" id="k-od">-</div><div class="kpi-sub">€</div></div>
+            <div class="kpi rose"><div class="kpi-label">Part CSE</div><div class="kpi-value" id="k-cse">-</div><div class="kpi-sub">€</div></div>
+            <div class="kpi violet"><div class="kpi-label">Total</div><div class="kpi-value" id="k-tot">-</div><div class="kpi-sub">€</div></div>
+            <div class="kpi cyan"><div class="kpi-label">Points</div><div class="kpi-value" id="k-pts">-</div><div class="kpi-sub">imputés</div></div>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" data-t="fin">💰 Analyse Financière</button>
+            <button class="tab" data-t="cat">📁 Par Catégorie</button>
+            <button class="tab" data-t="prest">🏨 Par Prestation</button>
+            <button class="tab" data-t="imp">📊 Par Imposition</button>
+            <button class="tab" data-t="data">📋 Données</button>
+            <button class="tab" data-t="ctrl">⚠️ Contrôle</button>
+        </div>
+
+        <section id="fin" class="section active">
+            <h2 class="section-title">Analyse Financière Globale</h2>
+            <div class="fin-grid">
+                <div class="fin-card"><div class="fin-title">💼 Part CSE</div><div class="fin-value cse" id="f-cse">-</div><div class="fin-bar"><div class="fin-bar-label"><span>Contribution</span><span id="f-cse-p">-</span></div><div class="fin-bar-track"><div class="fin-bar-fill cse" id="f-cse-bar"></div></div></div><div class="fin-details"><div class="fin-row"><span class="fin-row-label">Moy/dossier</span><span class="fin-row-val" id="f-cse-d">-</span></div><div class="fin-row"><span class="fin-row-label">Moy/participant</span><span class="fin-row-val" id="f-cse-pp">-</span></div></div></div>
+                <div class="fin-card"><div class="fin-title">🏢 Part OD</div><div class="fin-value od" id="f-od">-</div><div class="fin-bar"><div class="fin-bar-label"><span>Contribution</span><span id="f-od-p">-</span></div><div class="fin-bar-track"><div class="fin-bar-fill od" id="f-od-bar"></div></div></div><div class="fin-details"><div class="fin-row"><span class="fin-row-label">Moy/dossier</span><span class="fin-row-val" id="f-od-d">-</span></div><div class="fin-row"><span class="fin-row-label">Moy/participant</span><span class="fin-row-val" id="f-od-pp">-</span></div></div></div>
+                <div class="fin-card"><div class="fin-title">📈 Total Engagé</div><div class="fin-value total" id="f-tot">-</div><div class="fin-details"><div class="fin-row"><span class="fin-row-label">Dossiers</span><span class="fin-row-val" id="f-ndos">-</span></div><div class="fin-row"><span class="fin-row-label">Participants</span><span class="fin-row-val" id="f-npart">-</span></div><div class="fin-row"><span class="fin-row-label">Coût moy/dossier</span><span class="fin-row-val" id="f-tot-d">-</span></div><div class="fin-row"><span class="fin-row-label">Coût moy/pers</span><span class="fin-row-val" id="f-tot-pp">-</span></div></div></div>
+            </div>
+            <div class="grid-2">
+                <div class="card"><div class="card-header"><div class="card-title">Répartition CSE par Catégorie</div></div><div class="card-body"><div class="chart-with-data"><div class="chart-box"><canvas id="ch-fin-cat"></canvas></div><div class="data-box" id="dl-fin-cat"></div></div></div></div>
+                <div class="card"><div class="card-header"><div class="card-title">Répartition CSE par Imposition</div></div><div class="card-body"><div class="chart-with-data"><div class="chart-box"><canvas id="ch-fin-imp"></canvas></div><div class="data-box" id="dl-fin-imp"></div></div></div></div>
+            </div>
+            <div class="card"><div class="card-header"><div class="card-title">Top 10 Prestations - Part CSE</div></div><div class="card-body"><div class="chart-with-data"><div class="chart-box" style="flex:0 0 300px;height:280px"><canvas id="ch-fin-top"></canvas></div><div class="data-box" id="dl-fin-top"></div></div></div></div>
+        </section>
+
+        <section id="cat" class="section">
+            <h2 class="section-title">Analyse par Catégorie</h2>
+            <div class="grid-2">
+                <div class="card"><div class="card-header"><div class="card-title">Répartition Part CSE</div></div><div class="card-body"><div class="chart-with-data"><div class="chart-box"><canvas id="ch-cat"></canvas></div><div class="data-box" id="dl-cat"></div></div></div></div>
+                <div class="card"><div class="card-header"><div class="card-title">Statistiques</div></div><div class="card-body"><div class="data-box" id="dl-cat-stats"></div></div></div>
+            </div>
+            <div class="sort-info">Cliquez sur les en-têtes pour trier</div>
+            <div class="table-box"><div class="table-head"><span class="table-title">Détail par Catégorie</span></div><div class="table-scroll"><table id="tbl-cat"><thead><tr><th data-col="cat" data-type="str">Catégorie</th><th data-col="n" data-type="num" class="num">Dossiers</th><th data-col="np" data-type="num" class="num">Participants</th><th data-col="od" data-type="num" class="num">Part OD</th><th data-col="cse" data-type="num" class="num">Part CSE</th><th data-col="tot" data-type="num" class="num">Total</th><th data-col="moy" data-type="num" class="num">Moy/Dos</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div></div>
+        </section>
+
+        <section id="prest" class="section">
+            <h2 class="section-title">Analyse par Prestation</h2>
+            <div class="grid-2">
+                <div class="card"><div class="card-header"><div class="card-title">Top 10 Part CSE</div></div><div class="card-body"><div class="chart-with-data"><div class="chart-box"><canvas id="ch-prest"></canvas></div><div class="data-box" id="dl-prest"></div></div></div></div>
+                <div class="card"><div class="card-header"><div class="card-title">Points par Prestation</div></div><div class="card-body"><div class="data-box" id="dl-prest-pts"></div></div></div>
+            </div>
+            <div class="sort-info">Cliquez sur les en-têtes pour trier • Dossiers triés par Contrôle décroissant</div>
+            <div class="table-box"><div class="table-head"><span class="table-title">Par Prestation</span><input class="search-input" id="src-prest" placeholder="🔍 Rechercher..."></div><div class="table-scroll"><table id="tbl-prest"><thead><tr><th data-col="prest" data-type="str">Prestation</th><th data-col="n" data-type="num" class="num">Dossiers</th><th data-col="od" data-type="num" class="num">Part OD</th><th data-col="cse" data-type="num" class="num">Part CSE</th><th data-col="tot" data-type="num" class="num">Total</th><th data-col="pts" data-type="num" class="num">Points</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div></div>
+        </section>
+
+        <section id="imp" class="section">
+            <h2 class="section-title">Analyse par Catégorie d'Imposition</h2>
+            <div class="grid-2">
+                <div class="card"><div class="card-header"><div class="card-title">Répartition Part CSE</div></div><div class="card-body"><div class="chart-with-data"><div class="chart-box"><canvas id="ch-imp"></canvas></div><div class="data-box" id="dl-imp"></div></div></div></div>
+                <div class="card"><div class="card-header"><div class="card-title">Ratio OD / CSE</div></div><div class="card-body"><div class="data-box" id="dl-imp-ratio"></div></div></div>
+            </div>
+            <div class="sort-info">Cliquez sur les en-têtes pour trier</div>
+            <div class="table-box"><div class="table-head"><span class="table-title">Par Imposition</span></div><div class="table-scroll"><table id="tbl-imp"><thead><tr><th data-col="imp" data-type="num">Cat.</th><th data-col="n" data-type="num" class="num">Dossiers</th><th data-col="od" data-type="num" class="num">Part OD</th><th data-col="cse" data-type="num" class="num">Part CSE</th><th data-col="tot" data-type="num" class="num">Total</th><th data-col="pctOD" data-type="num" class="num">% OD</th><th data-col="pctCSE" data-type="num" class="num">% CSE</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div></div>
+        </section>
+
+        <section id="data" class="section">
+            <h2 class="section-title">Données détaillées</h2>
+            <div style="display:flex;gap:1rem;margin-bottom:1rem;flex-wrap:wrap">
+                <select id="flt-cat"><option value="">Toutes catégories</option></select>
+                <select id="flt-prest"><option value="">Toutes prestations</option></select>
+                <select id="flt-imp"><option value="">Toutes impositions</option></select>
+            </div>
+            <div class="sort-info">Cliquez sur les en-têtes pour trier</div>
+            <div class="table-box"><div class="table-head"><span class="table-title">Dossiers (<span id="cnt-dos">0</span>)</span><input class="search-input" id="src-dos" placeholder="🔍 Bénéficiaire..."></div><div class="table-scroll"><table id="tbl-dos"><thead><tr><th data-col="num" data-type="num">N°</th><th data-col="nom" data-type="str">Bénéficiaire</th><th data-col="cat" data-type="str">Catégorie</th><th data-col="prest" data-type="str">Prestation</th><th data-col="imp" data-type="num">Imp.</th><th data-col="date" data-type="str">Dates</th><th data-col="od" data-type="num" class="num">OD</th><th data-col="cse" data-type="num" class="num">CSE</th><th data-col="tot" data-type="num" class="num">Total</th><th data-col="pts" data-type="num" class="num">Points</th><th data-col="ctrl" data-type="num" class="num">Contrôle</th></tr></thead><tbody></tbody></table></div></div>
+        </section>
+
+        <section id="ctrl" class="section">
+            <h2 class="section-title">Contrôle Points</h2>
+            <div class="kpi-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:1.5rem">
+                <div class="kpi"><div class="kpi-label">Avec écart</div><div class="kpi-value" id="k-ecart">-</div><div class="kpi-sub">dossiers</div></div>
+                <div class="kpi rose"><div class="kpi-label">Écart total</div><div class="kpi-value" id="k-ecart-tot">-</div><div class="kpi-sub">points</div></div>
+                <div class="kpi emerald"><div class="kpi-label">Conformes</div><div class="kpi-value" id="k-conf">-</div><div class="kpi-sub">OK</div></div>
+            </div>
+            <div class="sort-info">Cliquez sur les en-têtes pour trier</div>
+            <div class="table-box"><div class="table-head"><span class="table-title">Écarts détectés</span></div><div class="table-scroll"><table id="tbl-ctrl"><thead><tr><th data-col="num" data-type="num">N°</th><th data-col="nom" data-type="str">Bénéficiaire</th><th data-col="prest" data-type="str">Prestation</th><th data-col="imp" data-type="num" class="num">Imputés</th><th data-col="ctrl" data-type="num" class="num">Contrôle</th><th data-col="ecart" data-type="num" class="num">Écart</th><th data-col="statut" data-type="str">Statut</th></tr></thead><tbody></tbody></table></div></div>
+        </section>
+
+        <footer>Analyse générée automatiquement • Application hébergée sur GitHub</footer>
+    </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
